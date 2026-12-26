@@ -27,8 +27,8 @@ def skill_directories():
     return codex / "skills" / "skill-finder", home / ".agents" / "skills" / "skill-finder"
 
 
-def existing_skill():
-    for candidate in skill_directories():
+def existing_skill(candidates=None):
+    for candidate in candidates if candidates is not None else skill_directories():
         if os.path.lexists(candidate):
             return candidate
     return None
@@ -66,46 +66,72 @@ def add_runtime_note(stage, interpreter):
     skill.write_text(front + separator + guidance + body, encoding="utf-8")
 
 
-def prepare_model():
+def prepare_model(endpoint):
     try:
         # The local API should never go through a configured proxy.
-        with build_opener(ProxyHandler({})).open(OLLAMA_ENDPOINT + "/api/version", timeout=3):
+        with build_opener(ProxyHandler({})).open(endpoint + "/api/version", timeout=3):
             pass
     except (URLError, TimeoutError) as error:
         raise RuntimeError("Abre Ollama desde el menu Inicio y vuelve a elegir la opcion 8.") from error
-    environment = {**os.environ, "OLLAMA_HOST": OLLAMA_ENDPOINT}
+    environment = {**os.environ, "OLLAMA_HOST": endpoint}
     subprocess.run([shutil.which("ollama.exe"), "pull", MODEL], check=True, env=environment)
 
 
-def install():
+def verify_local_search(stage, interpreter, endpoint):
+    # The upstream CLI can fall back to a remote search. Verify the local index directly.
+    program = """
+import importlib.util
+from pathlib import Path
+import sys
+
+root, endpoint = Path(sys.argv[1]), sys.argv[2]
+spec = importlib.util.spec_from_file_location("skillfinder_search", root / "scripts" / "search.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+index, metadata = module.load_index(str(root / "data" / "index.faiss"),
+                                   str(root / "data" / "metadata.jsonl"))
+results = module.search("summarize local markdown files", index, metadata, propose_n=1,
+                        ollama_url=endpoint)
+if not results:
+    raise RuntimeError("La busqueda local no devolvio resultados.")
+print(f"Busqueda local verificada: {len(results)} resultados.")
+"""
+    subprocess.run([str(interpreter), "-I", "-c", program, str(stage), endpoint], cwd=stage,
+                   check=True, timeout=120)
+
+
+def install(*, isolated_root=None, endpoint=OLLAMA_ENDPOINT):
     if os.name != "nt" or sys.version_info[:2] != (3, 12) or struct.calcsize("P") != 8:
         raise RuntimeError("Esta opcion requiere Windows y Python 3.12 de 64 bits.")
-    previous = existing_skill()
+    candidates = skill_directories() if isolated_root is None else (isolated_root / "skills" / "skill-finder",)
+    previous = existing_skill(candidates)
     if previous:
         if not (previous / "SKILL.md").is_file():
             raise RuntimeError(f"Ya hay una carpeta reservada sin SKILL.md: {previous}. Revisala antes de reintentar.")
         print(f"Skill Finder ya existe en {previous}. Se conserva tu instalacion.")
         return
     tools_required()
-    dest = skill_directories()[0]
-    local = os.environ.get("LOCALAPPDATA")
-    if not local:
-        raise RuntimeError("Windows no indica la carpeta LOCALAPPDATA para las dependencias.")
-    runtime = Path(local) / "IA-en-Windows" / "SkillFinder" / REVISION[:12] / "venv"
+    dest = candidates[0]
+    if isolated_root is None:
+        local = os.environ.get("LOCALAPPDATA")
+        if not local:
+            raise RuntimeError("Windows no indica la carpeta LOCALAPPDATA para las dependencias.")
+        runtime_base = Path(local) / "IA-en-Windows" / "SkillFinder"
+    else:
+        runtime_base = isolated_root / "runtime"
+    runtime = runtime_base / REVISION[:12] / "venv"
     interpreter = runtime / "Scripts" / "python.exe"
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".skill-finder-stage-", dir=dest.parent) as work:
         stage = Path(work) / "source"
         git_checkout(stage)
-        prepare_model()
+        prepare_model(endpoint)
         if not interpreter.is_file():
             venv.EnvBuilder(with_pip=True).create(runtime)
         subprocess.run([str(interpreter), "-I", "-m", "pip", "--isolated", "install",
-                        "--index-url", "https://pypi.org/simple", "--only-binary=:all:",
+                        "--index-url", "https://pypi.org/simple", "--only-binary=:all:", "--no-cache-dir",
                         "-r", str(stage / "scripts" / "requirements.txt")], check=True)
-        subprocess.run([str(interpreter), "-I", str(stage / "scripts" / "search.py"),
-                        "summarize local markdown files", "--json", "--propose", "1"],
-                       cwd=stage, check=True, stdout=subprocess.DEVNULL, timeout=120)
+        verify_local_search(stage, interpreter, endpoint)
         add_runtime_note(stage, interpreter)
         # Windows rename refuses to replace an existing destination.
         stage.rename(dest)

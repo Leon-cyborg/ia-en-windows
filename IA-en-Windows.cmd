@@ -25,10 +25,12 @@ echo [4] Revisar e instalar Visual Studio Code
 echo [5] Diagnosticar herramientas
 echo [6] Ver como instalar skills desde Codex
 echo [7] Abrir la ayuda oficial de WinGet
+echo [8] Instalar Skill Finder para Codex
 echo [0] Salir
-choice /c 12345670 /n /m "Elige una opcion: "
+choice /c 123456780 /n /m "Elige una opcion: "
 set "menuChoice=%errorlevel%"
-if "%menuChoice%"=="8" exit /b 0
+if "%menuChoice%"=="9" exit /b 0
+if "%menuChoice%"=="8" call :skillFinder
 if "%menuChoice%"=="7" call :wingetHelp
 if "%menuChoice%"=="6" call :skillsHelp
 if "%menuChoice%"=="5" call :diagnostic
@@ -45,6 +47,7 @@ echo Claude Code: Anthropic.ClaudeCode
 echo Git: Git.Git
 echo Node.js LTS: OpenJS.NodeJS.LTS
 echo Visual Studio Code: Microsoft.VisualStudioCode
+echo Dependencias de Skill Finder: Git.Git, Python.Python.3.12, Ollama.Ollama
 echo Origen: winget
 exit /b 0
 
@@ -122,3 +125,44 @@ echo https://learn.microsoft.com/windows/package-manager/winget/
 choice /c SN /n /m "Abrir la guia oficial? [S/N] "
 if "%errorlevel%"=="1" start "" "https://learn.microsoft.com/windows/package-manager/winget/"
 exit /b 0
+
+:skillFinder
+setlocal
+echo.
+echo Skill Finder para Codex
+echo Origen: https://github.com/yya007/SkillFinder
+echo Version revisada: e4ae3366b6092fee386c7ef9b0bfd28a747b8b20
+echo Dependencias: Git, Python 3.12 de 64 bits, Ollama y paquetes Python.
+echo Descarga aproximada del modelo de Ollama: 639 MB, mas el codigo e indice.
+echo Si ya tienes la skill instalada, se conservara esa copia.
+choice /c SN /n /m "Preparar e instalar Skill Finder? [S/N] "
+if not "%errorlevel%"=="1" exit /b 0
+
+set "PATH=%PATH%;%ProgramFiles%\Git\cmd;%LOCALAPPDATA%\Programs\Git\cmd;%LOCALAPPDATA%\Programs\Ollama"
+"%SystemRoot%\System32\where.exe" $PATH:git.exe >nul 2>nul
+if errorlevel 1 call :install "Git.Git" "Git"
+"%SystemRoot%\System32\where.exe" $PATH:ollama.exe >nul 2>nul
+if errorlevel 1 call :install "Ollama.Ollama" "Ollama"
+call :findPython
+if errorlevel 1 call :install "Python.Python.3.12" "Python 3.12"
+call :findPython
+if errorlevel 1 (
+    echo Falta Python 3.12 de 64 bits. Si acabas de instalarlo, vuelve a abrir el menu.
+    exit /b 1
+)
+"%skillPython%" %skillPythonArgs% -I "%~dp0setup-skill-finder.py"
+exit /b %errorlevel%
+
+:findPython
+set "skillPython=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+set "skillPythonArgs="
+if exist "%skillPython%" (
+    "%skillPython%" -I -c "import struct; assert struct.calcsize('P') == 8" >nul 2>nul
+    if not errorlevel 1 exit /b 0
+)
+set "skillPython=%SystemRoot%\py.exe"
+if not exist "%skillPython%" set "skillPython=%LOCALAPPDATA%\Programs\Python\Launcher\py.exe"
+if not exist "%skillPython%" exit /b 1
+set "skillPythonArgs=-3.12"
+"%skillPython%" %skillPythonArgs% -I -c "import struct; assert struct.calcsize('P') == 8" >nul 2>nul
+exit /b %errorlevel%

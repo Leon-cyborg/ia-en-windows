@@ -24,6 +24,16 @@ Si una herramienta recién instalada no se reconoce, cierra y vuelve a abrir la 
 
 ## Instalar una skill
 
+### Skill Finder para Codex
+
+Abre `IA-en-Windows.cmd` y elige **8. Instalar Skill Finder para Codex**. El menú ofrece instalar Git, Python 3.12 de 64 bits y Ollama si faltan. Puedes revisar y cancelar cada instalación de WinGet. Después descarga el código y el índice de una [revisión fija de Skill Finder](https://github.com/yya007/SkillFinder/tree/e4ae3366b6092fee386c7ef9b0bfd28a747b8b20), prepara las dependencias Python en un entorno virtual y descarga el [modelo de embeddings de Ollama](https://ollama.com/library/qwen3-embedding:0.6b), de unos 639 MB. Hace una búsqueda de prueba antes de dejar la skill en su destino.
+
+Si Ollama aún no está en ejecución, ábrelo desde el menú Inicio y vuelve a elegir la opción 8. Si Windows acaba de instalar programas y el menú todavía no los detecta, ciérralo y vuelve a abrirlo. Al terminar, abre una sesión nueva de Codex y escribe **«Usa $skill-finder para buscar una skill que resuma documentos»**.
+
+El instalador nuevo usa `%USERPROFILE%\.codex\skills\skill-finder`, o la carpeta `skills\skill-finder` bajo `CODEX_HOME` si está configurado. También comprueba si hay una copia en `%USERPROFILE%\.agents\skills` y conserva las copias existentes. El entorno virtual queda en `%LOCALAPPDATA%\IA-en-Windows\SkillFinder`. El instalador añade a la nueva copia una nota para que Codex use ese intérprete.
+
+### Otras skills
+
 En Codex, pide **«Usa $skill-installer para mostrar las skills disponibles»**. Si ya tienes una skill en mente, indica el enlace a la carpeta que contiene su `SKILL.md`. Revisa de quién es, para qué agente sirve y qué dependencias necesita antes de instalarla. Si su autor pide Python, Ollama u otros componentes, revisa esas dependencias por separado. Para una skill de otro producto, usa el procedimiento de ese producto. [Repositorio oficial de skills de OpenAI](https://github.com/openai/skills)
 
 ## Agregar una herramienta al catálogo
